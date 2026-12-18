@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -105,5 +106,50 @@ func TestFrameTextWrappingAndNarrowLayout(t *testing.T) {
 	}
 	if !strings.Contains(strings.Join(f.Lines, ""), "👩‍💻") {
 		t.Fatal(f.Lines)
+	}
+}
+
+func BenchmarkDashboardRenderFrame(b *testing.B) {
+	view, err := ParseFile("../../examples/dashboard.sml")
+	if err != nil {
+		b.Fatal(err)
+	}
+	values := map[string]string{"service.health": "online", "stats.requests": "125", "stats.users": "17", "stats.capacity": "72"}
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		if _, err := view.RenderFrame(values, 80); err != nil {
+			b.Fatal(err)
+		}
+	}
+}
+
+func TestOffsetBlockAppendsTranslatedGeometry(t *testing.T) {
+	var out layoutBlock
+	offsetBlock(&out, layoutBlock{spots: []Hotspot{}, elements: []Element{}}, 0, 0)
+	if out.spots != nil || out.elements != nil {
+		t.Fatal("empty child introduced frame metadata")
+	}
+	child := func(id string) layoutBlock {
+		return layoutBlock{
+			spots:    []Hotspot{{ID: id, Line: 1, Start: 2, End: 5}},
+			elements: []Element{{ID: id, Bounds: Rect{2, 1, 3, 1}}},
+		}
+	}
+	offsetBlock(&out, child("first"), 3, 2)
+	offsetBlock(&out, child("second"), 0, 0)
+	offsetBlock(&out, child("third"), 1, 4)
+	wantSpots := []Hotspot{
+		{ID: "first", Line: 3, Start: 5, End: 8},
+		{ID: "second", Line: 1, Start: 2, End: 5},
+		{ID: "third", Line: 5, Start: 3, End: 6},
+	}
+	wantElements := []Element{
+		{ID: "first", Bounds: Rect{5, 3, 3, 1}},
+		{ID: "second", Bounds: Rect{2, 1, 3, 1}},
+		{ID: "third", Bounds: Rect{3, 5, 3, 1}},
+	}
+	if !reflect.DeepEqual(out.spots, wantSpots) || !reflect.DeepEqual(out.elements, wantElements) {
+		t.Fatalf("spots: %+v; elements: %+v", out.spots, out.elements)
 	}
 }
