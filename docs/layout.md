@@ -29,6 +29,10 @@ Terminal columns are calculated with `github.com/rivo/uniseg` using grapheme clu
 
 The new renderer wraps `<text>` content on word boundaries when possible and breaks long words only between complete graphemes.
 
+To measure allocations for repeated renders of the bundled dashboard, run
+`go test ./internal/engine -run '^$' -bench '^BenchmarkDashboardRenderFrame$' -benchmem`.
+The benchmark parses the view once; it does not include terminal I/O.
+
 ## Weighted grid panes
 
 SML v3 structural grids support `weights="1,3,2"`, used as ratios rather
