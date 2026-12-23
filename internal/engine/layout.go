@@ -139,17 +139,31 @@ func renderCanvas(width, height int, children []locatedBlock) []string {
 	return lines
 }
 
-func offsetBlock(out *layoutBlock, in layoutBlock, x, y int) {
-	for _, spot := range in.spots {
-		spot.Line += y
-		spot.Start += x
-		spot.End += x
-		out.spots = append(out.spots, spot)
+// appendGeometry consumes a freshly rendered child's metadata. When this is
+// the first nonempty child, reuse its slice instead of copying the subtree.
+func appendGeometry[T any](dst, child []T) []T {
+	if dst == nil && len(child) > 0 {
+		return child
 	}
-	for _, el := range in.elements {
-		el.Bounds.X += x
-		el.Bounds.Y += y
-		out.elements = append(out.elements, el)
+	return append(dst, child...)
+}
+
+// offsetBlock consumes in.spots and in.elements; in.lines remains usable.
+func offsetBlock(out *layoutBlock, in layoutBlock, x, y int) {
+	spots, elements := len(out.spots), len(out.elements)
+	out.spots = appendGeometry(out.spots, in.spots)
+	out.elements = appendGeometry(out.elements, in.elements)
+	if x == 0 && y == 0 {
+		return
+	}
+	for i := spots; i < len(out.spots); i++ {
+		out.spots[i].Line += y
+		out.spots[i].Start += x
+		out.spots[i].End += x
+	}
+	for i := elements; i < len(out.elements); i++ {
+		out.elements[i].Bounds.X += x
+		out.elements[i].Bounds.Y += y
 	}
 }
 func (out *layoutBlock) mark(n Node, id string, width int) {
