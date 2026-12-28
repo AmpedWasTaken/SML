@@ -8,6 +8,7 @@ The public API is currently pre-1.0. Follow [Semantic Versioning](https://semver
 
 ### Added
 
+- Plain-text status, alert and focus recipes with 20- and 40-column examples.
 - GitHub community issue and pull request templates, support and security policies, and documented release process.
 - A host-owned action example and private `internal/textcell` Unicode text primitives.
 - A Go version CI matrix with race testing for the supported environment.
