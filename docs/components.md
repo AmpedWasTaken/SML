@@ -1,3 +1,57 @@
+## High contrast without relying on color
+
+Use a short state word **and** a shape or prefix. If the host adds color,
+use contrasting foreground and background pairs for its actual terminal
+palette. Check the same view in plain text: an outline survives when two
+hues look alike. These examples use existing v3 markup.
+
+- [Badges](../examples/accessible-badges.sml) name both states. The grid
+  stacks below 40 cells, leaving space for the wide characters in `東京`.
+- [Alerts](../examples/accessible-alerts.sml) put severity and the problem
+  first, then the recovery step on its own line. Keep each cue short enough
+  for the narrowest terminal.
+- [Controls](../examples/accessible-controls.sml) show a text focus label
+  and a reason next to the disabled button. The host supplies `ui.focus`
+  from its current focus selection and `app.ready` from its state. Keep them
+  up to date on every render. The text is not a focus command:
+  `Frame.FocusOrder()` omits disabled controls, and `:focus` only changes paint.
+
+Render the three files separately, first with `width=20`, then with `width=40`:
+
+```sh
+width=20
+for view in badges alerts controls; do
+  go run ./cmd/sml render -width "$width" -set app.ready=false -set ui.focus=Retry "examples/accessible-$view.sml"
+done
+```
+
+20 columns:
+
+```text
+[OK] [ Online ]
+[!] [ Queued ]
+Queue: 東京
+[!] WARN: offline
+Reconnect and retry.
+Focus: Retry
+[ Retry ]
+[ Save (disabled) ]
+Save needs a link.
+```
+
+40 columns:
+
+```text
+[OK] [ Online ]      [!] [ Queued ]
+Queue: 東京
+[!] WARN: offline
+Reconnect and retry.
+Focus: Retry
+[ Retry ]
+[ Save (disabled) ]
+Save needs a link.
+```
+
 ## Localized interactive labels
 
 Buttons, links and plugin actions can optionally select a host-owned
