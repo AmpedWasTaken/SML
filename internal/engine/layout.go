@@ -479,17 +479,10 @@ func (v View) renderLayoutNode(n Node, values map[string]string, width, depth in
 			align = "left"
 		}
 		for _, spot := range child.spots {
-			if spot.Line >= 0 && spot.Line < len(child.lines) {
-				shift := panelLineShift(child.lines[spot.Line], innerWidth, align)
-				spot.Start += shift
-				spot.End += shift
+			if spot.Line < 0 || spot.Line >= len(child.lines) {
+				continue
 			}
-			// The nested renderer must use >=12 columns, but a narrow panel
-			// with padding 2..3 can display fewer. Clip the actionable area
-			// to the *visible* panel interior before translating it.
-			// A clipped control must not invalidate the entire SML frame.
-			spot.Start = max(0, min(innerWidth, spot.Start))
-			spot.End = max(0, min(innerWidth, spot.End))
+			spot.Start, spot.End = panelVisibleSpan(child.lines[spot.Line], innerWidth, align, spot.Start, spot.End)
 			if spot.End <= spot.Start {
 				continue
 			}

@@ -69,3 +69,55 @@ func TestBorderlessPanelEmptyTitleDoesNotShiftControl(t *testing.T) {
 		}
 	}
 }
+
+func TestPanelClipsControlAtGraphemeBoundary(t *testing.T) {
+	for _, border := range []string{"round", "single", "double", "heavy", "ascii", "none"} {
+		t.Run(border, func(t *testing.T) {
+			view, err := Parse([]byte(`<screen name="sample" version="3">
+				<panel border="` + border + `" padding="3">
+					<button id="open" label="Open" label-key="i18n.open" action="app.open"/>
+				</panel>
+			</screen>`))
+			if err != nil {
+				t.Fatal(err)
+			}
+			values := map[string]string{"i18n.open": "A界界B界"}
+			for _, tc := range []struct {
+				width              int
+				framed, borderless string
+			}{
+				{12, "[ A", "[ A界界B"}, // One cell left, but the next glyph needs two.
+				{13, "[ A界", "[ A界界B界"},
+				{40, "[ A界界B界 ]", "[ A界界B界 ]"},
+			} {
+				frame, err := view.RenderFrame(values, tc.width)
+				if err != nil {
+					t.Fatal(err)
+				}
+				x, y, visible := 4, 3, tc.framed
+				if border == "none" {
+					x, y, visible = 3, 0, tc.borderless
+				}
+				want := Rect{X: x, Y: y, Width: CellWidth(visible), Height: 1}
+				if !strings.Contains(frame.Lines[y], visible) || len(frame.Hotspots) != 1 {
+					t.Fatalf("width %d: expected one button showing %q, got %q", tc.width, visible, frame.Lines)
+				}
+				var got Rect
+				for _, el := range frame.Elements {
+					if el.ID == "open" {
+						got = el.Bounds
+					}
+				}
+				if got != want {
+					t.Errorf("width %d: button bounds %+v, want %+v", tc.width, got, want)
+				}
+				for col := 0; col < tc.width; col++ {
+					_, hit := frame.HitTest(col, y)
+					if hit != (col >= x && col < x+want.Width) {
+						t.Errorf("width %d: hit at column %d = %t, button %q", tc.width, col, hit, frame.Lines[y])
+					}
+				}
+			}
+		})
+	}
+}

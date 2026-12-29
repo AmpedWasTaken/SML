@@ -1,6 +1,7 @@
 package sml_test
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -85,4 +86,30 @@ func TestPublicFrameViewportAndHitTestCompatibility(t *testing.T) {
 	}
 	var _ sml.Frame = window
 	var _ sml.Hotspot = spot
+}
+
+func Example_panelClipping() {
+	view, err := sml.Parse([]byte(`<screen name="sample" version="3">
+		<panel padding="3" align="center">
+			<button id="open" label="Open" label-key="i18n.open" action="app.open"/>
+		</panel>
+	</screen>`))
+	if err != nil {
+		panic(err)
+	}
+	values := map[string]string{"i18n.open": "e\u0301🚀"}
+	frame, err := view.RenderFrame(values, 12)
+	if err != nil {
+		panic(err)
+	}
+	lines, spots, _ := view.RenderInteractive(values, 12)
+	button := spots[0]
+	fmt.Println(lines[button.Line])
+	fmt.Println(button.Start, button.End)
+	_, hit := frame.HitTest(7, button.Line)
+	fmt.Println(hit)
+	// Output:
+	// │   [ é    │
+	// 4 7
+	// false
 }

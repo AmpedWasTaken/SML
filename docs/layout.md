@@ -27,6 +27,13 @@ Layouts recursively compose children through columns, rows, grids, panels, secti
 
 Terminal columns are calculated with `github.com/rivo/uniseg` using grapheme clusters: East Asian wide glyphs, combining marks, flag sequences and joined emoji do not split while clipping. `CellWidth`, `ClipCells`, `PadCells`, and `WrapText` are available for embedding applications.
 
+When a panel has one cell left and the next grapheme needs two, the
+renderer leaves that cell blank. The blank cell is outside the clipped
+control's hotspot and element bounds. If the panel is right-aligned, the
+visible text and its hotspot shift together. The runnable
+[`Example_panelClipping`](../api_test.go) checks a localized button in
+a 12-column panel with `go test -run '^Example_panelClipping$' .`.
+
 The new renderer wraps `<text>` content on word boundaries when possible and breaks long words only between complete graphemes.
 
 To measure allocations for repeated renders of the bundled dashboard, run

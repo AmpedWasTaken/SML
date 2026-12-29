@@ -1,17 +1,23 @@
 package engine
 
-// panelLineShift follows stylePanel's per-row alignment exactly. The visible
-// width is measured after clipping, using display cells rather than bytes.
-func panelLineShift(line string, width int, align string) int {
-	slack := max(0, width-CellWidth(ClipCells(line, max(0, width))))
+// panelVisibleSpan clips a child's range before applying stylePanel's alignment.
+// A wide grapheme that cannot fit leaves a blank cell outside the child.
+// Keep the allocated width of layout elements when the line fits unchanged.
+func panelVisibleSpan(line string, width int, align string, start, end int) (int, int) {
+	clipped := ClipCells(line, width)
+	used := CellWidth(clipped)
+	if len(clipped) < len(line) {
+		end = min(end, used)
+	}
+
+	shift := 0
 	switch align {
 	case "center":
-		return slack / 2
+		shift = (width - used) / 2
 	case "right":
-		return slack
-	default:
-		return 0
+		shift = width - used
 	}
+	return max(0, start+shift), min(width, end+shift)
 }
 
 // panelVisibleBounds returns the rectangular union of the visible cells of
@@ -23,9 +29,7 @@ func panelVisibleBounds(bounds Rect, lines []string, width int, align string) (R
 	left, right := width, 0
 	first, last := bottom, top
 	for y := top; y < bottom; y++ {
-		shift := panelLineShift(lines[y], width, align)
-		x0 := max(0, min(width, bounds.X+shift))
-		x1 := max(0, min(width, bounds.X+bounds.Width+shift))
+		x0, x1 := panelVisibleSpan(lines[y], width, align, bounds.X, bounds.X+bounds.Width)
 		if x1 <= x0 {
 			continue
 		}
