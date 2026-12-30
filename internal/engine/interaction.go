@@ -5,6 +5,10 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+	"unicode"
+	"unicode/utf8"
+
+	"github.com/rivo/uniseg"
 )
 
 // Hotspot uses logical terminal cell offsets in the rendered SML content.
@@ -33,11 +37,54 @@ type Hotspot struct {
 var bindingName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_.]{0,95}$`)
 var sessionArgument = regexp.MustCompile(`^[a-z][a-z0-9_]{0,31}$`)
 var sessionStateSource = regexp.MustCompile(`^state\.[a-z][a-z0-9_]{0,31}$`)
-var uiLabel = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9 _./:+-]{0,46}$`)
 
 // Only host-owned i18n.* values may replace interactive display text.
 var localizedControlKey = regexp.MustCompile(`^i18n\.[A-Za-z_][A-Za-z0-9_.]{0,89}$`)
 var actionID = regexp.MustCompile("^[a-z][a-z0-9_.-]{0,63}$")
+
+const controlLabelLimit = 47
+
+// A joiner inside a grapheme (e.g. a family emoji) is meaningful. Reject
+// standalone zero-width clusters, bidi controls and terminal control codes.
+func printableControlLabel(label string) bool {
+	if label == "" || !utf8.ValidString(label) {
+		return false
+	}
+	g := uniseg.NewGraphemes(label)
+	for g.Next() {
+		if g.Width() == 0 || strings.HasSuffix(g.Str(), "\u200d") {
+			return false
+		}
+		for _, r := range g.Str() {
+			if !unicode.IsGraphic(r) && r != '\u200d' {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+func validateControlLabel(label string) error {
+	// Limit both combining sequences and wide glyphs.
+	if utf8.RuneCountInString(label) > controlLabelLimit || CellWidth(label) > controlLabelLimit {
+		return fmt.Errorf("control label exceeds %d code points or display cells", controlLabelLimit)
+	}
+	if !printableControlLabel(label) {
+		return errors.New("control label must be nonempty printable text without control characters")
+	}
+	for i, r := range label {
+		if unicode.IsLetter(r) || unicode.IsNumber(r) || unicode.Is(unicode.So, r) {
+			continue
+		}
+		if i == 0 {
+			return errors.New("control label must start with a letter, number or symbol")
+		}
+		if r < utf8.RuneSelf && !strings.ContainsRune(" _./:+-", r) {
+			return errors.New("invalid ASCII punctuation in control label")
+		}
+	}
+	return nil
+}
 
 // button is a read-only command or page navigation. A future extension API
 // may register additional typed safe actions without giving SML a shell.
@@ -79,8 +126,8 @@ func validateControl(n Node) error {
 			return fmt.Errorf("unsupported interactive attribute %q", key)
 		}
 	}
-	if !uiLabel.MatchString(n.Attr("label", "")) {
-		return errors.New("invalid control label (ASCII only, max 47 chars)")
+	if err := validateControlLabel(n.Attr("label", "")); err != nil {
+		return err
 	}
 	if key := n.Attr("label-key", ""); key != "" && !localizedControlKey.MatchString(key) {
 		return errors.New("interactive label-key must reference host-owned i18n.* binding")
@@ -134,12 +181,9 @@ func controlDisplayLabel(n Node, values map[string]string) string {
 	if key == "" || !localizedControlKey.MatchString(key) {
 		return label
 	}
-	translated := strings.TrimSpace(safe(strings.NewReplacer("\n", " ", "\r", " ", "\t", " ").Replace(values[key])))
-	if translated == "" {
-		return label
-	}
-	translated = ClipCells(translated, 47)
-	if translated == "" {
+	translated := ClipCells(strings.TrimSpace(values[key]), controlLabelLimit)
+	// A single visible cell may still contain many combining marks.
+	if utf8.RuneCountInString(translated) > controlLabelLimit || !printableControlLabel(translated) {
 		return label
 	}
 	return translated

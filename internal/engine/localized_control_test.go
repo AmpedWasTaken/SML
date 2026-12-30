@@ -53,6 +53,71 @@ func TestLocalizedControlLabelsRejectNonI18nBindings(t *testing.T) {
 	}
 }
 
+func TestUnicodeLabelsAcrossControls(t *testing.T) {
+	view, err := Parse([]byte(`<screen name="controls" version="3">
+		<link label="Précédent" page="home"/>
+		<plugin-action label="🌡️ 温度" plugin="weather" action="read"/>
+		<toggle label="启用" key="state.enabled"/>
+		<choice label="言語" key="state.lang" options="en,ja"/>
+		<input label="Имя" key="state.name"/>
+		<number label="数量" key="state.count"/>
+	</screen>`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	frame, err := view.RenderFrame(nil, 48)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"Précédent", "🌡️ 温度", "启用", "言語", "Имя", "数量"}
+	if len(frame.Hotspots) != len(want) {
+		t.Fatal(frame.Hotspots)
+	}
+	for i, spot := range frame.Hotspots {
+		if spot.Label != want[i] || !strings.Contains(frame.Lines[spot.Line], want[i]) {
+			t.Errorf("want %q, got %q / %+v", want[i], frame.Lines[spot.Line], spot)
+		}
+	}
+}
+
+func TestControlLabelLimitsAndIdentifiers(t *testing.T) {
+	parse := func(label, action string) error {
+		_, err := Parse([]byte(`<screen name="a"><button label="` + label + `" action="` + action + `"/></screen>`))
+		return err
+	}
+	for _, label := range []string{"A _./:+-9", strings.Repeat("é", 47), strings.Repeat("界", 23) + "A"} {
+		if err := parse(label, "app.read"); err != nil {
+			t.Errorf("label %q: %v", label, err)
+		}
+	}
+	for _, label := range []string{
+		"", " Bad", "A;B", "Go\x1b", "A&#13;B", "X\u0085Y", "A\u2028B", "A\u202eB", "A\u2066B",
+		"\u0301", "A\u200d", "A" + strings.Repeat("\u0301", 47), strings.Repeat("界", 24), strings.Repeat("A", 48),
+	} {
+		if err := parse(label, "app.read"); err == nil {
+			t.Errorf("accepted label %q", label)
+		}
+	}
+	if err := parse("保存", "file.保存"); err == nil {
+		t.Error("accepted a non-ASCII action ID")
+	}
+}
+
+func TestUnsafeTranslationKeepsFallback(t *testing.T) {
+	view, err := Parse([]byte(`<screen name="a"><button label="Help" command="help" label-key="i18n.help"/></screen>`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, value := range []string{
+		"Hi\x1b[31m", "Hi\rthere", "Hi\u202ethere", "Hi\u2067there", "Hi\xff", "A" + strings.Repeat("\u0301", 47),
+	} {
+		frame, err := view.RenderFrame(map[string]string{"i18n.help": value}, 24)
+		if err != nil || len(frame.Hotspots) != 1 || frame.Hotspots[0].Label != "Help" || !strings.Contains(frame.Lines[0], "Help") {
+			t.Errorf("translation %q: lines %q, hotspots %+v, err %v", value, frame.Lines, frame.Hotspots, err)
+		}
+	}
+}
+
 func TestInteractiveLocaleFallbackAndCellBounds(t *testing.T) {
 	view, err := Parse([]byte(`<screen name="test" version="3"><button label="GO BACK" label-key="i18n.nav.back" command="help"/></screen>`))
 	if err != nil {
