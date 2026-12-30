@@ -29,8 +29,11 @@ func validateSessionInput(n Node) error {
 			return fmt.Errorf("unsupported SML input attribute %q", name)
 		}
 	}
-	if !uiLabel.MatchString(n.Attr("label", "")) || !sessionKey.MatchString(n.Attr("key", "")) {
-		return errors.New("invalid input label or local state key")
+	if err := validateControlLabel(n.Attr("label", "")); err != nil {
+		return err
+	}
+	if !sessionKey.MatchString(n.Attr("key", "")) {
+		return errors.New("invalid input state key")
 	}
 	if !inputDefault.MatchString(n.Attr("placeholder", "")) {
 		return errors.New("unsafe SML input placeholder")

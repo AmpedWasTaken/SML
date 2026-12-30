@@ -1,28 +1,35 @@
 ## Localized interactive labels
 
-Buttons, links and plugin actions can optionally select a host-owned
-localization binding without changing their immutable command, page,
-action or permission identifiers:
+Buttons, links, plugin actions, toggles, choices, inputs and number fields
+accept Unicode in the required `label`. A literal label can contain up to
+47 code points and occupy up to 47 terminal cells. For example, `保` takes
+two cells, while `e` plus a combining acute accent takes one cell. Start
+with a letter, number or symbol such as an emoji. The existing ASCII
+punctuation rules still apply. Terminal controls and bidirectional
+formatting characters are rejected.
+
+Buttons, links and plugin actions can also use a host-owned translation:
 
 ```xml
 <screen name="controls" version="3">
-  <button label="HOME" label-key="i18n.actions.home" page="home"/>
+  <button label="保存 💾" label-key="i18n.actions.save" action="file.save"/>
   <link label="HELP" label-key="i18n.actions.help" command="help"/>
 </screen>
 ```
 
-`label` remains mandatory, ASCII-only and serves as the English fallback.
-`label-key` must be a valid `i18n.*` name: arbitrary user, state or plugin
-bindings are rejected. The host passes localized display strings in the
-`RenderFrame` bindings map. The same display label is used for both the
-visual control and its returned hotspot, whose offsets are measured in
-Unicode terminal cells (Chinese characters generally occupy two cells).
-Long labels are clipped to at most 47 display cells; newlines, tabs and
-terminal control sequences cannot alter layout geometry.
+`label-key` must name an `i18n.*` binding in the host's `RenderFrame` map.
+Translations are clipped at grapheme boundaries to 47 cells. Missing, empty
+or unsafe translations, including those still over 47 code points after
+clipping, fall back to `label`. The hotspot carries the display label and
+uses terminal cell offsets. Action IDs stay ASCII and the host retains
+responsibility for authorization.
 
-Localization changes **presentation only**: validated `page`, `command`,
-`action`, plugin identifiers and host authorization remain unchanged.
-If the key is absent or empty, the original ASCII label renders.
+Try the [example](../examples/localized-actions.sml) with and without a translation.
+
+```sh
+go run ./cmd/sml render examples/localized-actions.sml
+go run ./cmd/sml render -set i18n.actions.save=Save examples/localized-actions.sml
+```
 
 # Component reference
 

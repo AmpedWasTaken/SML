@@ -29,8 +29,11 @@ func validateSessionControl(n Node) error {
 			return fmt.Errorf("unsupported session control attribute %q", key)
 		}
 	}
-	if !uiLabel.MatchString(n.Attr("label", "")) || !sessionKey.MatchString(n.Attr("key", "")) {
-		return errors.New("invalid session control label or state key")
+	if err := validateControlLabel(n.Attr("label", "")); err != nil {
+		return err
+	}
+	if !sessionKey.MatchString(n.Attr("key", "")) {
+		return errors.New("invalid session control state key")
 	}
 	if n.Kind == "choice" {
 		options := controlOptions(n)
